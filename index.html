@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Indian Restaurant Inventory Management System</title>
+  <style>
+    :root {
+      --primary: #c84b31;
+      --primary-dark: #99331d;
+      --bg: #f8f9fa;
+      --card-bg: #ffffff;
+      --text: #2d3748;
+      --border: #e2e8f0;
+      --success: #38a169;
+      --warning: #dd6b20;
+      --danger: #e53e3e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid var(--border); }
+    h1 { color: var(--primary); font-size: 24px; }
+    .kpi-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+    .kpi-card { background: var(--card-bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .kpi-card h3 { font-size: 13px; text-transform: uppercase; color: #718096; margin-bottom: 5px; }
+    .kpi-card p { font-size: 22px; font-weight: bold; color: var(--text); }
+    .kpi-card.highlight p { color: var(--primary); }
+    
+    .cat-summary { background: var(--card-bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 20px; }
+    .cat-summary h3 { font-size: 14px; margin-bottom: 10px; color: #4a5568; }
+    .cat-bars { display: flex; gap: 10px; flex-wrap: wrap; }
+    .cat-badge { background: #edf2f7; padding: 6px 12px; border-radius: 20px; font-size: 13px; border: 1px solid #cbd5e0; }
+
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 20px; background: var(--card-bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border); }
+    .toolbar-left, .toolbar-right { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    input, select, textarea, button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+    button { background: var(--primary); color: white; border: none; cursor: pointer; transition: background 0.2s; }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #718096; }
+    button.secondary:hover { background: #4a5568; }
+    button.success { background: var(--success); }
+    button.success:hover { background: #2f855a; }
+    button.warning { background: var(--warning); }
+    button.warning:hover { background: #c05621; }
+
+    .form-container { background: var(--card-bg); padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 20px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; }
+
+    table { width: 100%; border-collapse: collapse; background: var(--card-bg); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); margin-bottom: 20px; }
+    th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border); font-size: 14px; }
+    th { background: #f7fafc; color: #4a5568; font-weight: 600; }
+    tr:hover { background: #f8fafc; }
+
+    .badge { padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; display: inline-block; }
+    .badge.ok { background: #c6f6d5; color: #22543d; }
+    .badge.low { background: #feebc8; color: #744210; }
+    .badge.out { background: #fed7d7; color: #742a2a; }
+
+    .po-section { background: var(--card-bg); padding: 20px; border-radius: 8px; border: 1px solid var(--border); margin-top: 20px; }
+    .po-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Indian Restaurant Inventory Management System</h1>
+      <p style="color: #718096; font-size: 13px;">Manage stock levels, reorder thresholds, and Purchase Orders</p>
+    </div>
+    <div>
+      <button class="secondary" onclick="toggleView('inventory')">Inventory View</button>
+      <button class="warning" onclick="toggleView('po')">Restock PO View</button>
+    </div>
+  </header>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-container">
+    <div class="kpi-card">
+      <h3>Total Items</h3>
+      <p id="kpi-total">0</p>
+    </div>
+    <div class="kpi-card">
+      <h3>Needs Restock</h3>
+      <p id="kpi-low" style="color: var(--danger);">0</p>
+    </div>
+    <div class="kpi-card">
+      <h3>Total Inventory Value</h3>
+      <p id="kpi-value">₹0.00</p>
+    </div>
+    <div class="kpi-card highlight">
+      <h3>Estimated Restock Cost</h3>
+      <p id="kpi-restock-cost">₹0.00</p>
+    </div>
+  </div>
+
+  <!-- CATEGORY SUMMARY BAR -->
+  <div class="cat-summary">
+    <h3>Category Summary</h3>
+    <div class="cat-bars" id="category-summary"></div>
+  </div>
+
+  <!-- INVENTORY VIEW CONTENT -->
+  <div id="inventory-view">
+    <!-- ADD ITEM FORM -->
+    <div class="form-container">
+      <h3 style="margin-bottom: 15px; color: var(--primary);">Add New Inventory Item</h3>
+      <form id="add-item-form" onsubmit="handleAddItem(event)">
+        <div class="form-grid">
+          <div>
+            <label style="font-size: 12px; display: block; margin-bottom: 4px;">Item Name</label>
+            <input type="text" id="item-name" required placeholder="e.g., Paneer">
+          </div>
+          <div>
+            <label style="font-size: 12px; display: block; margin-bottom: 4px;">Category</label>
+            <select id="item-category" required>
+              <option value="Spices">Spices</option>
+              <option value="Dairy">Dairy</option>
+              <option value="Vegetables">Vegetables</option>
+              <option value="Grains/Pulses">Grains/Pulses</option>
+              <option value="Meat/Poultry">Meat/Poultry</option>
+              <option value="Oils/Ghee">Oils/Ghee</option>
+              <option value="Beverages">Beverages</option>
+              <option value="Packaging">Packaging</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size: 12px; display: block; margin-bottom: 4px;">Current Qty</label>
+            <input type="number" id="item-qty" min="0" step="0.1" required placeholder="e.g., 5">
+          </div>
+          <div>
+            <label style="font-size: 12px; display: block; margin-bottom: 4px;">Unit</label>
+            <input type="text" id="item-unit" required placeholder="e.g., kg / L">
+          </div>
+          <div>
+            <label style="font-size: 12px; display: block; margin-bottom: 4px;">Unit Price (₹)</label>
+            <input type="number" id="item-price" min="0" step="0.01" required placeholder="e.g., 350">
+          </div>
+          <div>
+            <label style="font-size: 12px; display: block; margin-bottom: 4px;">Reorder Threshold</label>
+            <input type="number" id="item-threshold" min="0" step="0.1" required placeholder="e.g., 10">
+          </div>
+          <div>
+            <button type="submit" style="width: 100%;">Add Item</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- TOOLBAR -->
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <input type="text" id="search-input" placeholder="Search items..." oninput="render()">
+        <select id="filter-category" onchange="render()">
+          <option value="All">All Categories</option>
+          <option value="Spices">Spices</option>
+          <option value="Dairy">Dairy</option>
+          <option value="Vegetables">Vegetables</option>
+          <option value="Grains/Pulses">Grains/Pulses</option>
+          <option value="Meat/Poultry">Meat/Poultry</option>
+          <option value="Oils/Ghee">Oils/Ghee</option>
+          <option value="Beverages">Beverages</option>
+          <option value="Packaging">Packaging</option>
+        </select>
+        <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; cursor: pointer;">
+          <input type="checkbox" id="restock-toggle" onchange="render()"> Needs Restock Only
+        </label>
+        <select id="sort-dropdown" onchange="render()">
+          <option value="name-asc">Sort: Name (A-Z)</option>
+          <option value="name-desc">Sort: Name (Z-A)</option>
+          <option value="qty-asc">Sort: Qty (Low to High)</option>
+          <option value="qty-desc">Sort: Qty (High to Low)</option>
+          <option value="price-desc">Sort: Price (High to Low)</option>
+          <option value="threshold-desc">Sort: Threshold (High to Low)</option>
+        </select>
+      </div>
+      <div class="toolbar-right">
+        <button class="success" onclick="restockAllVisible()">Restock All Visible</button>
+        <button class="warning" onclick="undoLastAction()">Undo Last Action</button>
+        <button class="secondary" onclick="exportJSON()">JSON Export</button>
+        <label class="button secondary" style="cursor: pointer; background: #718096; color: white; padding: 8px 12px; border-radius: 6px; font-size: 14px;">
+          JSON Import <input type="file" accept=".json" onchange="importJSON(event)" style="display: none;">
+        </label>
+        <button class="secondary" onclick="exportFilteredCSV()">Filtered CSV Export</button>
+      </div>
+    </div>
+
+    <!-- INVENTORY TABLE -->
+    <table>
+      <thead>
+        <tr>
+          <th>Item Name</th>
+          <th>Category</th>
+          <th>Current Stock</th>
+          <th>Unit Price</th>
+          <th>Reorder Threshold</th>
+          <th>Status</th>
+          <th>Suggested Restock</th>
+          <th>Est. Restock Cost</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="inventory-table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- RESTOCK PO VIEW -->
+  <div id="po-view" class="po-section hidden">
+    <div class="po-header">
+      <div>
+        <h2>Purchase Order (PO) View</h2>
+        <p style="color: #718096; font-size: 13px;">Auto-generated PO for low stock inventory items</p>
+      </div>
+      <button class="success" onclick="exportPOCSV()">Export PO to CSV</button>
+    </div>
+    
+    <div style="display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 250px;">
+        <label style="font-weight: 600; display: block; margin-bottom: 5px;">PO Reference Code:</label>
+        <input type="text" id="po-reference-input" readonly style="background: #edf2f7; font-weight: bold; width: 100%;">
+      </div>
+      <div style="flex: 2; min-width: 300px;">
+        <label style="font-weight: 600; display: block; margin-bottom: 5px;">Supplier Note / Instructions:</label>
+        <input type="text" id="po-supplier-note" placeholder="Add custom notes for supplier..." style="width: 100%;" oninput="updatePONotes(this.value)">
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Item Name</th>
+          <th>Category</th>
+          <th>Current Qty</th>
+          <th>Reorder Threshold</th>
+          <th>Suggested Restock Qty</th>
+          <th>Unit Price</th>
+          <th>Line Total (₹)</th>
+        </tr>
+      </thead>
+      <tbody id="po-table-body"></tbody>
+    </table>
+
+    <div style="text-align: right; margin-top: 15px; font-size: 18px; font-weight: bold; color: var(--primary);">
+      Total Order Amount: <span id="po-grand-total">₹0.00</span>
+    </div>
+  </div>
+
+  <script>
+    let inventoryData = [
+      { id: 1, name: "Paneer", category: "Dairy", quantity: 4, unit: "kg", price: 350, reorderThreshold: 10 },
+      { id: 2, name: "Basmati Rice", category: "Grains/Pulses", quantity: 45, unit: "kg", price: 120, reorderThreshold: 20 },
+      { id: 3, name: "Garam Masala", category: "Spices", quantity: 1.5, unit: "kg", price: 450, reorderThreshold: 5 },
+      { id: 4, name: "Desi Ghee", category: "Oils/Ghee", quantity: 3, unit: "L", price: 650, reorderThreshold: 8 },
+      { id: 5, name: "Fresh Tomatoes", category: "Vegetables", quantity: 12, unit: "kg", price: 40, reorderThreshold: 25 },
+      { id: 6, name: "Chicken Breast", category: "Meat/Poultry", quantity: 7, unit: "kg", price: 240, reorderThreshold: 15 },
+      { id: 7, name: "Takeaway Containers", category: "Packaging", quantity: 150, unit: "units", price: 8, reorderThreshold: 200 }
+    ];
+
+    let historyStack = [];
+    let poCounter = 1001;
+    let supplierNote = "Standard procurement order for Indian kitchen stock.";
+
+    function saveHistory() {
+      historyStack.push(JSON.stringify(inventoryData));
+      if (historyStack.length > 30) historyStack.shift();
+    }
+
+    function undoLastAction() {
+      if (historyStack.length === 0) {
+        alert("No actions to undo.");
+        return;
+      }
+      inventoryData = JSON.parse(historyStack.pop());
+      render();
+    }
+
+    function toggleView(view) {
+      const invView = document.getElementById("inventory-view");
+      const poView = document.getElementById("po-view");
+      if (view === "inventory") {
+        invView.classList.remove("hidden");
+        poView.classList.add("hidden");
+      } else {
+        invView.classList.add("hidden");
+        poView.classList.remove("hidden");
+        renderPO();
+      }
+    }
+
+    function getSuggestedRestock(item) {
+      if (item.quantity <= item.reorderThreshold) {
+        const target = item.reorderThreshold * 2;
+        return Math.max(0, target - item.quantity);
+      }
+      return 0;
+    }
+
+    function handleAddItem(event) {
+      event.preventDefault();
+      saveHistory();
+
+      const name = document.getElementById("item-name").value.trim();
+      const category = document.getElementById("item-category").value;
+      const quantity = parseFloat(document.getElementById("item-qty").value);
+      const unit = document.getElementById("item-unit").value.trim();
+      const price = parseFloat(document.getElementById("item-price").value);
+      const reorderThreshold = parseFloat(document.getElementById("item-threshold").value);
+
+      const newItem = {
+        id: Date.now(),
+        name,
+        category,
+        quantity,
+        unit,
+        price,
+        reorderThreshold
+      };
+
+      inventoryData.push(newItem);
+      document.getElementById("add-item-form").reset();
+      render();
+    }
+
+    function quickRestock(id) {
+      saveHistory();
+      const item = inventoryData.find(i => i.id === id);
+      if (item) {
+        const suggested = getSuggestedRestock(item);
+        item.quantity += suggested > 0 ? suggested : item.reorderThreshold;
+      }
+      render();
+    }
+
+    function deleteItem(id) {
+      if (confirm("Are you sure you want to delete this item?")) {
+        saveHistory();
+        inventoryData = inventoryData.filter(i => i.id !== id);
+        render();
+      }
+    }
+
+    function restockAllVisible() {
+      const visibleItems = getFilteredItems();
+      const lowStockItems = visibleItems.filter(i => i.quantity <= i.reorderThreshold);
+      if (lowStockItems.length === 0) {
+        alert("No visible items require restocking.");
+        return;
+      }
+      saveHistory();
+      lowStockItems.forEach(item => {
+        const suggested = getSuggestedRestock(item);
+        item.quantity += suggested > 0 ? suggested : item.reorderThreshold;
+      });
+      render();
+    }
+
+    function updatePONotes(val) {
+      supplierNote = val;
+    }
+
+    function getFilteredItems() {
+      const search = document.getElementById("search-input").value.toLowerCase();
+      const category = document.getElementById("filter-category").value;
+      const needsRestock = document.getElementById("restock-toggle").checked;
+      const sort = document.getElementById("sort-dropdown").value;
+
+      let filtered = inventoryData.filter(item => {
+        const matchesSearch = item.name.toLowerCase().includes(search) || item.category.toLowerCase().includes(search);
+        const matchesCategory = category === "All" || item.category === category;
+        const matchesRestock = !needsRestock || (item.quantity <= item.reorderThreshold);
+        return matchesSearch && matchesCategory && matchesRestock;
+      });
+
+      filtered.sort((a, b) => {
+        if (sort === "name-asc") return a.name.localeCompare(b.name);
+        if (sort === "name-desc") return b.name.localeCompare(a.name);
+        if (sort === "qty-asc") return a.quantity - b.quantity;
+        if (sort === "qty-desc") return b.quantity - a.quantity;
+        if (sort === "price-desc") return b.price - a.price;
+        if (sort === "threshold-desc") return b.reorderThreshold - a.reorderThreshold;
+        return 0;
+      });
+
+      return filtered;
+    }
+
+    function render() {
+      const tbody = document.getElementById("inventory-table-body");
+      tbody.innerHTML = "";
+
+      const filteredItems = getFilteredItems();
+
+      let totalVal = 0;
+      let totalRestockCost = 0;
+      let lowStockCount = 0;
+
+      inventoryData.forEach(item => {
+        totalVal += item.quantity * item.price;
+        const suggested = getSuggestedRestock(item);
+        totalRestockCost += suggested * item.price;
+        if (item.quantity <= item.reorderThreshold) lowStockCount++;
+      });
+
+      document.getElementById("kpi-total").innerText = inventoryData.length;
+      document.getElementById("kpi-low").innerText = lowStockCount;
+      document.getElementById("kpi-value").innerText = `₹${totalVal.toFixed(2)}`;
+      document.getElementById("kpi-restock-cost").innerText = `₹${totalRestockCost.toFixed(2)}`;
+
+      const catCounts = {};
+      inventoryData.forEach(item => {
+        catCounts[item.category] = (catCounts[item.category] || 0) + 1;
+      });
+      const catSummaryContainer = document.getElementById("category-summary");
+      catSummaryContainer.innerHTML = Object.keys(catCounts).map(cat => 
+        `<div class="cat-badge"><strong>${cat}:</strong> ${catCounts[cat]} items</div>`
+      ).join("");
+
+      filteredItems.forEach(item => {
+        const suggested = getSuggestedRestock(item);
+        const estCost = suggested * item.price;
+        
+        let statusBadge = '<span class="badge ok">In Stock</span>';
+        if (item.quantity === 0) {
+          statusBadge = '<span class="badge out">Out of Stock</span>';
+        } else if (item.quantity <= item.reorderThreshold) {
+          statusBadge = '<span class="badge low">Needs Restock</span>';
+        }
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${item.name}</strong></td>
+          <td>${item.category}</td>
+          <td>${item.quantity} ${item.unit}</td>
+          <td>₹${item.price.toFixed(2)}</td>
+          <td>${item.reorderThreshold} ${item.unit}</td>
+          <td>${statusBadge}</td>
+          <td>${suggested > 0 ? `+${suggested.toFixed(1)} ${item.unit}` : '0'}</td>
+          <td>₹${estCost.toFixed(2)}</td>
+          <td>
+            <button class="success" style="padding: 4px 8px; font-size: 12px;" onclick="quickRestock(${item.id})">Restock</button>
+            <button class="danger" style="padding: 4px 8px; font-size: 12px; background: var(--danger);" onclick="deleteItem(${item.id})">Delete</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      renderPO();
+    }
+
+    function renderPO() {
+      document.getElementById("po-reference-input").value = `PO-${poCounter}`;
+      document.getElementById("po-supplier-note").value = supplierNote;
+
+      const poTbody = document.getElementById("po-table-body");
+      poTbody.innerHTML = "";
+
+      const lowStockItems = inventoryData.filter(i => i.quantity <= i.reorderThreshold);
+      let grandTotal = 0;
+
+      lowStockItems.forEach(item => {
+        const suggested = getSuggestedRestock(item);
+        const lineTotal = suggested * item.price;
+        grandTotal += lineTotal;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${item.name}</strong></td>
+          <td>${item.category}</td>
+          <td>${item.quantity} ${item.unit}</td>
+          <td>${item.reorderThreshold} ${item.unit}</td>
+          <td>+${suggested.toFixed(1)} ${item.unit}</td>
+          <td>₹${item.price.toFixed(2)}</td>
+          <td>₹${lineTotal.toFixed(2)}</td>
+        `;
+        poTbody.appendChild(tr);
+      });
+
+      document.getElementById("po-grand-total").innerText = `₹${grandTotal.toFixed(2)}`;
+    }
+
+    function exportJSON() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(inventoryData, null, 2));
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.setAttribute("href", dataStr);
+      downloadAnchor.setAttribute("download", `inventory_export_${Date.now()}.json`);
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
+    }
+
+    function importJSON(event) {
+      const fileReader = new FileReader();
+      fileReader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed)) {
+            saveHistory();
+            inventoryData = parsed;
+            render();
+            alert("Inventory imported successfully!");
+          } else {
+            alert("Invalid JSON format. Expected an array of inventory items.");
+          }
+        } catch (err) {
+          alert("Error parsing JSON file.");
+        }
+      };
+      if (event.target.files[0]) {
+        fileReader.readAsText(event.target.files[0]);
+      }
+    }
+
+    function exportFilteredCSV() {
+      const filtered = getFilteredItems();
+      let csv = "Item Name,Category,Quantity,Unit,Unit Price (INR),Reorder Threshold,Suggested Restock,Est Restock Cost (INR)\n";
+      
+      filtered.forEach(item => {
+        const suggested = getSuggestedRestock(item);
+        const estCost = suggested * item.price;
+        csv += `"${item.name}","${item.category}",${item.quantity},"${item.unit}",${item.price},${item.reorderThreshold},${suggested},${estCost}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.setAttribute('href', url);
+      a.setAttribute('download', `filtered_inventory_${Date.now()}.csv`);
+      a.click();
+    }
+
+    function exportPOCSV() {
+      const lowStockItems = inventoryData.filter(i => i.quantity <= i.reorderThreshold);
+      const poRef = `PO-${poCounter}`;
+      let csv = `PO Reference: ${poRef}\n`;
+      csv += `Supplier Note: "${supplierNote}"\n\n`;
+      csv += "Item Name,Category,Current Quantity,Reorder Threshold,Suggested Restock Qty,Unit,Unit Price (INR),Line Total (INR)\n";
+
+      let grandTotal = 0;
+      lowStockItems.forEach(item => {
+        const suggested = getSuggestedRestock(item);
+        const lineTotal = suggested * item.price;
+        grandTotal += lineTotal;
+        csv += `"${item.name}","${item.category}",${item.quantity},${item.reorderThreshold},${suggested},"${item.unit}",${item.price},${lineTotal}\n`;
+      });
+
+      csv += `\nGrand Total Order Amount,,, ,,, ,${grandTotal}\n`;
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.setAttribute('href', url);
+      a.setAttribute('download', `${poRef}_restock_order.csv`);
+      a.click();
+
+      poCounter++;
+      renderPO();
+    }
+
+    render();
+  </script>
+</body>
+</html>
